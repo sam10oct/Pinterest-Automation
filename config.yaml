@@ -1,0 +1,66 @@
+# ============================================================
+#  PinBot settings  (edit this file, not the code)
+# ============================================================
+
+# Niche: home decor & organization (global audience, high buyer intent,
+# works great with Amazon). You can change these words to switch niche.
+niche: "home decor, home organization and cozy aesthetic interiors"
+brand_name: "Cozy Nest Ideas"          # shown small at the bottom of each pin
+audience: "women 25-45 in the USA, UK, Canada and Australia who love decorating on a budget"
+
+# ---------------- Affiliate programs ----------------
+# Pins are spread randomly across every program with enabled: true.
+# Placeholders you can use in "link" and "search_url":
+#   {query} = product search words chosen by the AI (e.g. boho+bedroom+decor)
+#   {url}   = the search_url below, fully encoded (for Impact/CJ deep links)
+#   {tag}   = AMAZON_TAG from .env
+# Affiliate IDs are not secret (they are visible in every link anyway).
+affiliates:
+  # IMPACT.COM brand (pays by bank wire, no Payoneer). After a brand approves you,
+  # open the brand in Impact -> "Create link" -> copy the link and replace PARTNER/AD/PROGRAM.
+  # search_url = the brand's own search page (open their site, search "test", copy the URL).
+  - name: "impact-brand-1"
+    enabled: false
+    search_url: "https://www.BRAND-WEBSITE.com/search?q={query}"
+    link: "https://BRAND.sjv.io/c/PARTNER_ID/AD_ID/PROGRAM_ID?u={url}"
+
+  # Amazon US - paid by Direct Deposit (ACH) to your Elevate Pay US account.
+  # Needs AMAZON_TAG in .env / GitHub Secrets.
+  - name: "amazon"
+    enabled: true
+    link: "https://www.amazon.com/s?k={query}&tag={tag}"
+
+# Boards the bot will create (if missing) and post into.
+boards:
+  - name: "Bedroom Decor Ideas"
+    description: "Cozy, budget-friendly bedroom decor ideas and inspiration."
+  - name: "Living Room Ideas"
+    description: "Living room decor, layouts and styling on a budget."
+  - name: "Kitchen Organization"
+    description: "Kitchen organization hacks, storage and pantry ideas."
+  - name: "Small Space Hacks"
+    description: "Smart storage and decor ideas for apartments and small homes."
+  - name: "Bathroom Decor"
+    description: "Bathroom decor and organization ideas that look expensive."
+  - name: "Cozy Home Aesthetic"
+    description: "Warm, cozy, aesthetic home decor inspiration."
+
+# ---------------- Posting ----------------
+# "csv" = makes a Pinterest Bulk-Upload CSV (works from day 1, upload once a month)
+# "api" = posts automatically via Pinterest API (needs Standard API access)
+mode: "csv"
+pins_per_day: 5               # safe range 3-10. More is NOT better for new accounts.
+posting_hours_utc: [12, 14, 16, 19, 22, 1, 3]   # US daytime/evening = UTC 12:00-04:00
+csv_days: 30                  # how many days of pins one CSV covers
+
+# Public base URL where images in output/images/ are reachable (needed for CSV mode).
+# After you push this folder to a PUBLIC GitHub repo it will look like:
+#   https://raw.githubusercontent.com/<github-user>/<repo>/main/output/images/
+image_base_url: ""
+
+# ---------------- AI / images ----------------
+gemini_model: "gemini-flash-latest"     # free tier model
+pin_style:
+  width: 1000
+  height: 1500
+  accent_colors: ["#C8553D", "#2E4057", "#8E7DBE", "#3C6E71", "#B5838D", "#6B705C"]

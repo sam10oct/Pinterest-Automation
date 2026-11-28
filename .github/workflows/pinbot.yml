@@ -1,0 +1,66 @@
+# Runs PinBot for free on GitHub's servers - your laptop can be OFF.
+#  - CSV mode (default): on the 1st of every month makes 30 days of pins + the bulk-upload CSV.
+#  - API mode: set repo variable PINBOT_MODE = api  -> posts 1 pin, 5 times a day, fully automatic.
+name: PinBot
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"          # monthly CSV batch
+    - cron: "15 13,16,19,22,2 * * *"  # API mode posting times (UTC)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "csv or post"
+        default: "csv"
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      AMAZON_TAG: ${{ secrets.AMAZON_TAG }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PINTEREST_APP_ID: ${{ secrets.PINTEREST_APP_ID }}
+      PINTEREST_APP_SECRET: ${{ secrets.PINTEREST_APP_SECRET }}
+      PINTEREST_REFRESH_TOKEN: ${{ secrets.PINTEREST_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Decide task
+        id: task
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "task=${{ inputs.task }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 6 1 * *" ]; then
+            echo "task=csv" >> "$GITHUB_OUTPUT"
+          elif [ "${{ vars.PINBOT_MODE }}" = "api" ]; then
+            echo "task=post" >> "$GITHUB_OUTPUT"
+          else
+            echo "task=skip" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make monthly CSV
+        if: steps.task.outputs.task == 'csv'
+        run: python -m pinbot csv
+
+      - name: Post a pin
+        if: steps.task.outputs.task == 'post'
+        run: python -m pinbot post 1 --jitter
+
+      - name: Save images + history to repo
+        if: steps.task.outputs.task != 'skip'
+        run: |
+          git config user.name "pinbot"
+          git config user.email "pinbot@users.noreply.github.com"
+          git add output data
+          git commit -m "PinBot: ${{ steps.task.outputs.task }} $(date -u +%F)" || echo "nothing to commit"
+          git push
