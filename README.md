@@ -142,7 +142,7 @@ Open the folder in VS Code → Terminal:
 
 ```powershell
 pip install -r requirements.txt
-copy .env.example .env
+New-Item .env   # then paste your keys into it (see below)
 ```
 
 Open `.env` and paste your keys:
