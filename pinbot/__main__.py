@@ -30,15 +30,27 @@ def require_programs(cfg: dict) -> None:
                          "Add it to .env (and GitHub Secrets), or set amazon enabled: false.")
 
 
-def affiliate_link(cfg: dict, query: str) -> str:
-    """Builds the affiliate link for a search query; pins are spread across enabled programs."""
+def affiliate_link(cfg: dict, query: str, pin_id: str = "") -> str:
+    """Builds the affiliate link for a search query; pins are spread across enabled programs.
+
+    pin_id makes every link unique: Pinterest rejects bulk-upload rows whose link
+    was already used ("Duplicate Pin link"). Amazon ignores the extra parameter.
+    """
     active = programs(cfg)
     if not active:
         return "(no affiliate program enabled yet)"
     p = random.choice(active)
     q = urllib.parse.quote_plus(query)
     dest = p.get("search_url", "").format(query=q)
-    return p["link"].format(query=q, url=urllib.parse.quote(dest, safe=""), tag=env("AMAZON_TAG"))
+    link = p["link"].format(query=q, url=urllib.parse.quote(dest, safe=""), tag=env("AMAZON_TAG"))
+    if pin_id:
+        link += ("&" if "?" in link else "?") + "pin=" + urllib.parse.quote(pin_id)
+    return link
+
+
+def pin_id_of(image_name: str) -> str:
+    """'20261128-091426-001-some-title.jpg' -> '20261128091426001' (unique per pin)."""
+    return "".join(image_name.split("-")[:3])
 
 
 def build(cfg: dict, n: int, hist: list[dict]) -> list[tuple[dict, str]]:
@@ -85,7 +97,7 @@ def cmd_csv(cfg: dict) -> None:
             "Pinterest board": idea["board"],
             "Thumbnail": "",
             "Description": pinterest.full_description(idea)[:500],
-            "Link": affiliate_link(cfg, idea["product_search"]),
+            "Link": affiliate_link(cfg, idea["product_search"], pin_id_of(name)),
             "Publish date": when.strftime("%Y-%m-%dT%H:%M:%S"),
             "Keywords": ", ".join(idea.get("keywords", [])[:10]),
         })
@@ -104,7 +116,7 @@ def cmd_csv(cfg: dict) -> None:
         files.append(f)
     print(f"\nDone: {len(rows)} pins scheduled over {days} days.")
     for f in files:
-        print(f"  Upload this file in Pinterest -> Create -> Bulk create Pins: {f}")
+        print(f"  Upload this file at pinterest.com/settings/bulk-create-pins/ : {f}")
 
 
 def cmd_post(cfg: dict, n: int) -> None:
@@ -114,7 +126,8 @@ def cmd_post(cfg: dict, n: int) -> None:
     board_ids = client.ensure_boards(cfg["boards"])
     for idea, name in build(cfg, n, hist):
         pin_id = client.create_pin(board_ids[idea["board"]], idea,
-                                   affiliate_link(cfg, idea["product_search"]), images.IMAGES / name)
+                                   affiliate_link(cfg, idea["product_search"], pin_id_of(name)),
+                                   images.IMAGES / name)
         print(f"  posted pin {pin_id}")
         history.add(hist, idea, name, pin_id=pin_id)
         history.save(hist)
