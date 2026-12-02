@@ -51,7 +51,8 @@ boards:
 mode: "csv"
 pins_per_day: 5               # safe range 3-10. More is NOT better for new accounts.
 posting_hours_utc: [12, 14, 16, 19, 22, 1, 3]   # US daytime/evening = UTC 12:00-04:00
-csv_days: 30                  # how many days of pins one CSV covers
+csv_days: 15                  # days per CSV (bot runs on the 1st and 15th)
+max_scheduled: 95             # Pinterest rejects pins past 100 scheduled; keep a small margin
 
 # Public base URL where images in output/images/ are reachable (needed for CSV mode).
 # After you push this folder to a PUBLIC GitHub repo it will look like:

@@ -1,11 +1,11 @@
 # Runs PinBot for free on GitHub's servers - your laptop can be OFF.
-#  - CSV mode (default): on the 1st of every month makes 30 days of pins + the bulk-upload CSV.
+#  - CSV mode (default): on the 1st and 15th makes ~15 days of pins (max 100 scheduled) + the bulk-upload CSV.
 #  - API mode: set repo variable PINBOT_MODE = api  -> posts 1 pin, 5 times a day, fully automatic.
 name: PinBot
 
 on:
   schedule:
-    - cron: "0 6 1 * *"          # monthly CSV batch
+    - cron: "0 6 1,15 * *"       # CSV batch twice a month
     - cron: "15 13,16,19,22,2 * * *"  # API mode posting times (UTC)
   workflow_dispatch:
     inputs:
@@ -40,7 +40,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "task=${{ inputs.task }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "0 6 1 * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "0 6 1,15 * *" ]; then
             echo "task=csv" >> "$GITHUB_OUTPUT"
           elif [ "${{ vars.PINBOT_MODE }}" = "api" ]; then
             echo "task=post" >> "$GITHUB_OUTPUT"

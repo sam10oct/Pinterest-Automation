@@ -83,9 +83,24 @@ def cmd_csv(cfg: dict) -> None:
     per_day, days = int(cfg["pins_per_day"]), int(cfg["csv_days"])
     hours = sorted(cfg["posting_hours_utc"])
     hist = history.load()
-    made = build(cfg, per_day * days, hist)
 
-    start = (datetime.now(timezone.utc) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    # Pinterest allows at most 100 scheduled pins: only fill the free room,
+    # and start the day after the last pin that is already scheduled.
+    now = datetime.now(timezone.utc)
+    pending = [datetime.fromisoformat(h["publish_at"]).replace(tzinfo=timezone.utc)
+               for h in hist if h.get("publish_at")]
+    pending = [d for d in pending if d > now]
+    room = int(cfg.get("max_scheduled", 95)) - len(pending)
+    n = min(per_day * days, room)
+    if n <= 0:
+        print(f"Nothing to do: {len(pending)} pins are still scheduled (limit {cfg.get('max_scheduled', 95)}).")
+        return
+    start = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    if pending:
+        start = max(start, (max(pending) + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
+    print(f"{len(pending)} pins still scheduled -> making {n} new pins starting {start:%Y-%m-%d}.")
+    made = build(cfg, n, hist)
+
     rows, chunk = [], 0
     for idx, (idea, name) in enumerate(made):
         day, slot = divmod(idx, per_day)
@@ -114,7 +129,7 @@ def cmd_csv(cfg: dict) -> None:
             w.writeheader()
             w.writerows(rows[chunk_start:chunk_start + 200])
         files.append(f)
-    print(f"\nDone: {len(rows)} pins scheduled over {days} days.")
+    print(f"\nDone: {len(rows)} pins scheduled from {start:%Y-%m-%d}.")
     for f in files:
         print(f"  Upload this file at pinterest.com/settings/bulk-create-pins/ : {f}")
 
