@@ -84,6 +84,12 @@ def cmd_csv(cfg: dict) -> None:
     hours = sorted(cfg["posting_hours_utc"])
     hist = history.load()
 
+    # Delete images of pins posted more than 7 days ago (Pinterest keeps its own copy).
+    old = datetime.now(timezone.utc) - timedelta(days=7)
+    for h in hist:
+        if h.get("publish_at") and datetime.fromisoformat(h["publish_at"]).replace(tzinfo=timezone.utc) < old:
+            (OUTPUT / "images" / h["image"]).unlink(missing_ok=True)
+
     # Pinterest allows at most 100 scheduled pins: only fill the free room,
     # and start the day after the last pin that is already scheduled.
     now = datetime.now(timezone.utc)
