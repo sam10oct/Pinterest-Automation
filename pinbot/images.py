@@ -1,6 +1,8 @@
 """Creates 1000x1500 Pinterest pin images: photo background + bold text overlay."""
+import base64
 import io
 import random
+import time
 import re
 from pathlib import Path
 
@@ -57,35 +59,117 @@ def _pexels_photo(query: str, w: int, h: int) -> Image.Image | None:
         return None
 
 
-def _pixabay_photo(query: str) -> Image.Image | None:
+# Photos tagged with any of these are never used (people, dirty/ugly places, off-niche).
+BANNED_TAGS = {
+    "woman", "women", "girl", "man", "men", "boy", "person", "people", "model", "child", "kid",
+    "baby", "portrait", "face", "fashion", "beauty", "hair", "body", "toilet", "urinal", "graffiti",
+    "dirty", "abandoned", "ruin", "decay", "grunge", "horror", "dark", "night", "halloween",
+    "food", "drink", "animal", "dog", "cat", "car", "street", "nature", "landscape", "sky", "beach",
+}
+# Words that say nothing about WHAT is in the photo, so they don't count as a match.
+FILLER = {"ideas", "idea", "decor", "best", "budget", "buy", "set", "aesthetic", "finds", "interior",
+          "modern", "cozy", "cute", "under", "home", "the", "to", "for", "and", "with", "of", "a"}
+_ROOMS = ["bedroom", "living room", "kitchen", "bathroom", "pantry"]
+_last_vision = 0.0
+
+
+def _stem(word: str) -> str:
+    return word.lower().rstrip("s")
+
+
+_BANNED = {_stem(b) for b in BANNED_TAGS}
+
+
+def _key_words(query: str) -> list[str]:
+    return [_stem(w) for w in re.findall(r"[a-zA-Z]+", query) if w.lower() not in FILLER]
+
+
+def _good_hits(hits: list[dict], keys: list[str]) -> list[dict]:
+    """Keeps photos whose tags mention the subject and nothing banned, best matches first."""
+    scored = []
+    for p in hits:
+        if p["id"] in _used_photo_ids:
+            continue
+        tags = {_stem(t) for t in re.findall(r"[a-zA-Z]+", p.get("tags", ""))}
+        if tags & _BANNED:
+            continue
+        score = sum(k in tags for k in keys)
+        if score:
+            scored.append((score, random.random(), p))
+    scored.sort(key=lambda s: (-s[0], s[1]))  # best score first, random order within a score
+    return [p for _, _, p in scored]
+
+
+def _vision_ok(image_bytes: bytes, subject: str) -> bool:
+    """Asks Gemini (free) whether the photo really shows the subject. If Gemini fails, trust the tags."""
+    global _last_vision
+    key = env("GEMINI_API_KEY")
+    if not key:
+        return True
+    wait = 4.5 - (time.time() - _last_vision)  # stay under the free 15 requests/minute limit
+    if wait > 0:
+        time.sleep(wait)
+    _last_vision = time.time()
+    prompt = (f"Pinterest home decor pin about: '{subject}'. Answer only YES or NO. Answer YES only if this "
+              f"photo clearly shows that item or room, looks clean and attractive, and has no people in it.")
+    body = {"contents": [{"parts": [
+        {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(image_bytes).decode()}},
+        {"text": prompt}]}]}
+    for model in ("gemini-flash-lite-latest", "gemini-2.5-flash-lite"):
+        try:
+            r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/"
+                              f"{model}:generateContent", params={"key": key}, json=body, timeout=20)
+            if r.status_code != 200:
+                continue
+            answer = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip().upper()
+            return answer.startswith("YES")
+        except Exception:
+            continue
+    return True
+
+
+def _pixabay_search(key: str, query: str) -> list[dict]:
+    r = requests.get("https://pixabay.com/api/", timeout=30, params={
+        "key": key, "q": query[:100], "image_type": "photo", "orientation": "vertical",
+        "safesearch": "true", "per_page": 50, "order": "popular"})
+    r.raise_for_status()
+    return r.json().get("hits", [])
+
+
+def _pixabay_photo(query: str, subject: str, board: str = "") -> Image.Image | None:
     key = env("PIXABAY_API_KEY")
     if not key:
         return None
+    keys = _key_words(query) or _key_words(subject)
+    if not keys:
+        return None
+    # Try the full subject first, then shorter searches, then just the room.
+    searches = [(" ".join(keys[:3]), keys), (" ".join(keys[-2:]), keys), (keys[-1], keys)]
+    # Last try: a nice photo of the room this pin belongs to (from its words or its board).
+    room = next((r for r in _ROOMS if r in f"{query} {subject} {board}".lower()), "living room")
+    searches.append((f"{room} interior", _key_words(room)))
+    tried = set()
     try:
-        r = requests.get("https://pixabay.com/api/", timeout=30, params={
-            "key": key, "q": query[:100], "image_type": "photo", "orientation": "vertical",
-            "safesearch": "true", "per_page": 30, "order": "popular"})
-        r.raise_for_status()
-        hits = [p for p in r.json().get("hits", []) if p["id"] not in _used_photo_ids]
-        if not hits and len(query.split()) > 2:  # long AI query found nothing - retry with 2 words
-            return _pixabay_photo(" ".join(query.split()[:2]))
-        if not hits:
-            return None
-        photo = random.choice(hits[:15])
-        _used_photo_ids.add(photo["id"])
-        img = requests.get(photo["largeImageURL"], timeout=60).content
-        return Image.open(io.BytesIO(img)).convert("RGB")
+        for q, match_keys in searches:
+            if q in tried:
+                continue
+            tried.add(q)
+            for p in _good_hits(_pixabay_search(key, q), match_keys)[:4]:
+                _used_photo_ids.add(p["id"])
+                preview = requests.get(p["webformatURL"], timeout=60).content
+                if not _vision_ok(preview, subject):
+                    print(f"  skipped photo {p['id']} (does not match '{subject}')")
+                    continue
+                img = requests.get(p["largeImageURL"], timeout=60).content
+                return Image.open(io.BytesIO(img)).convert("RGB")
     except Exception as e:
         print(f"  Pixabay error: {e}")
-        return None
+    return None
 
 
-def _photo(query: str, w: int, h: int) -> Image.Image | None:
+def _photo(query: str, subject: str, w: int, h: int, board: str = "") -> Image.Image | None:
     """Pexels first (if you have a key), then Pixabay, else None (gradient background)."""
-    words = query.split()[:3]
-    if "interior" not in words:
-        words.append("interior")  # keeps photos to rooms instead of people/food/outdoors
-    return _pexels_photo(query, w, h) or _pixabay_photo(" ".join(words))
+    return _pexels_photo(query, w, h) or _pixabay_photo(query, subject, board)
 
 
 def _cover(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -126,7 +210,8 @@ def make_pin(idea: dict, cfg: dict, filename: str) -> Path:
     w, h = style["width"], style["height"]
     accent = random.choice(style["accent_colors"])
 
-    photo = _photo(idea.get("image_query", idea["product_search"]), w, h)
+    photo = _photo(idea.get("image_query", idea["product_search"]), idea["product_search"], w, h,
+                   idea.get("board", ""))
     canvas = _cover(photo, w, h) if photo else _gradient_bg(w, h, accent)
     draw = ImageDraw.Draw(canvas)
 
