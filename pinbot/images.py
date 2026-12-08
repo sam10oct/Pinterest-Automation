@@ -65,7 +65,12 @@ BANNED_TAGS = {
     "baby", "portrait", "face", "fashion", "beauty", "hair", "body", "toilet", "urinal", "graffiti",
     "dirty", "abandoned", "ruin", "decay", "grunge", "horror", "dark", "night", "halloween",
     "food", "drink", "animal", "dog", "cat", "car", "street", "nature", "landscape", "sky", "beach",
+    "trash", "garbage", "waste", "rubbish", "recycling", "dumpster", "outdoor", "outdoors", "garden",
+    "isolated", "transparent", "png", "cutout", "vegetable", "cucumber", "pickle", "bean", "coffee bean",
 }
+# A photo must have at least one of these tags, so it shows the inside of a home.
+INDOOR_TAGS = {"interior", "room", "home", "house", "apartment", "bedroom", "bathroom", "kitchen",
+               "living", "furniture", "decor", "decoration", "design", "pantry", "shelf", "bed", "sofa"}
 # Words that say nothing about WHAT is in the photo, so they don't count as a match.
 FILLER = {"ideas", "idea", "decor", "best", "budget", "buy", "set", "aesthetic", "finds", "interior",
           "modern", "cozy", "cute", "under", "home", "the", "to", "for", "and", "with", "of", "a"}
@@ -78,6 +83,7 @@ def _stem(word: str) -> str:
 
 
 _BANNED = {_stem(b) for b in BANNED_TAGS}
+_INDOOR = {_stem(t) for t in INDOOR_TAGS}
 
 
 def _key_words(query: str) -> list[str]:
@@ -91,7 +97,7 @@ def _good_hits(hits: list[dict], keys: list[str]) -> list[dict]:
         if p["id"] in _used_photo_ids:
             continue
         tags = {_stem(t) for t in re.findall(r"[a-zA-Z]+", p.get("tags", ""))}
-        if tags & _BANNED:
+        if tags & _BANNED or not tags & _INDOOR:
             continue
         score = sum(k in tags for k in keys)
         if score:
@@ -110,21 +116,27 @@ def _vision_ok(image_bytes: bytes, subject: str) -> bool:
     if wait > 0:
         time.sleep(wait)
     _last_vision = time.time()
-    prompt = (f"Pinterest home decor pin about: '{subject}'. Answer only YES or NO. Answer YES only if this "
-              f"photo clearly shows that item or room, looks clean and attractive, and has no people in it.")
+    prompt = (f"This photo is for a Pinterest home decor pin about '{subject}'.\n"
+              f"Line 1: name the main thing in the photo in max 6 words.\n"
+              f"Line 2: write YES only if a '{subject}' (or the room where it belongs, with it clearly "
+              f"visible) is the main thing, the photo is clean and attractive, and there are no people. "
+              f"Otherwise write NO.")
     body = {"contents": [{"parts": [
         {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(image_bytes).decode()}},
         {"text": prompt}]}]}
-    for model in ("gemini-flash-lite-latest", "gemini-2.5-flash-lite"):
-        try:
-            r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/"
-                              f"{model}:generateContent", params={"key": key}, json=body, timeout=20)
-            if r.status_code != 200:
+    for attempt in range(3):  # Gemini is often busy for a few seconds - wait and retry
+        for model in ("gemini-flash-lite-latest", "gemini-3.5-flash-lite"):
+            try:
+                r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/"
+                                  f"{model}:generateContent", params={"key": key}, json=body, timeout=20)
+                if r.status_code != 200:
+                    continue
+                text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                return text.splitlines()[-1].strip(" *.:").upper().endswith("YES")
+            except Exception:
                 continue
-            answer = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip().upper()
-            return answer.startswith("YES")
-        except Exception:
-            continue
+        time.sleep(8 * (attempt + 1))
+    print("  (Gemini busy - using photo tags only)")
     return True
 
 
@@ -149,12 +161,17 @@ def _pixabay_photo(query: str, subject: str, board: str = "") -> Image.Image | N
     room = next((r for r in _ROOMS if r in f"{query} {subject} {board}".lower()), "living room")
     searches.append((f"{room} interior", _key_words(room)))
     tried = set()
+    checks = 0
     try:
         for q, match_keys in searches:
             if q in tried:
                 continue
             tried.add(q)
-            for p in _good_hits(_pixabay_search(key, q), match_keys)[:4]:
+            for p in _good_hits(_pixabay_search(key, q), match_keys)[:3]:
+                if checks >= 6:  # keep each pin fast; a plain background beats a wrong photo
+                    print(f"  no matching photo for '{subject}' - using plain background")
+                    return None
+                checks += 1
                 _used_photo_ids.add(p["id"])
                 preview = requests.get(p["webformatURL"], timeout=60).content
                 if not _vision_ok(preview, subject):

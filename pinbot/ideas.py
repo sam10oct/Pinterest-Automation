@@ -13,7 +13,7 @@ import requests
 from .config import env
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite"]
+FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
 
 PROMPT = """You are a top Pinterest marketer and SEO expert.
 Niche: {niche}
