@@ -29,6 +29,8 @@ affiliates:
   - name: "amazon"
     enabled: true
     link: "https://www.amazon.com/s?k={query}&tag={tag}"
+    # Used when the pin is about one product from products.yaml (better sales than search pages).
+    product_link: "https://www.amazon.com/dp/{asin}?tag={tag}"
 
 # Boards the bot will create (if missing) and post into.
 boards:

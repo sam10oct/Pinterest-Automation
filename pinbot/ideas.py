@@ -10,7 +10,7 @@ import time
 
 import requests
 
-from .config import env
+from .config import env, load_products
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
@@ -24,6 +24,9 @@ Create {n} NEW, high-converting Pinterest pin ideas that drive clicks to product
 Each idea must target something people actively SEARCH for on Pinterest (seasonal trends
 for {month} are a plus) and lead naturally to buying a product.
 
+{products}
+Never put prices, "$" amounts or "under $X" in any text (Amazon does not allow prices in pins).
+
 Do NOT repeat or closely copy any of these existing titles:
 {avoid}
 
@@ -36,7 +39,7 @@ Return ONLY a JSON array. Each item:
  "hashtags": ["4 to 6 relevant hashtags without #"],
  "keywords": ["5 Pinterest search keywords"],
  "board": "one board name from the list",
- "product_search": "specific product search query for an online store, 2-6 words",
+ "product_search": "specific product search query for an online store, 2-6 words",{asin_field}
  "image_query": "2-3 simple words for a stock photo of the ROOM or furniture (no people, no seasons, no food), e.g. 'cozy bedroom', 'pantry shelves', 'modern bathroom', 'living room sofa'",
  "alt_text": "image description for accessibility, max 200 chars"
 }}"""
@@ -84,10 +87,34 @@ _TOPICS = {
                             "aesthetic room decor", "home fragrance diffuser"],
 }
 _HEADLINES = ["{n} {t} Ideas You'll Love", "{t} Finds That Look Expensive", "Budget {t} Finds",
-              "{n} Genius {t} Picks", "The Best {t} to Buy", "{t} Under $50"]
+              "{n} Genius {t} Picks", "The Best {t} to Buy", "{t} on a Budget"]
+_PRODUCT_HEADLINES = ["The {t} Everyone Loves", "This {t} Changed My Home", "The Best {t} I've Found",
+                      "My Favorite {t}", "The {t} That Looks Expensive", "Genius {t} Find"]
+
+PRODUCTS_BLOCK = """
+PRODUCTS: every pin must be about exactly ONE of these real Amazon products (the pin links to it).
+Write the title, headline and description for THAT product (singular, e.g. "This Bamboo Drawer
+Organizer..."), not a list of many items. Put its asin in "asin" and use a different product per pin.
+Only mention features that are in the product text below - never invent features, sizes, counts,
+timers or materials. "image_query" = the room or setting where this product is used (e.g. a spice
+rack -> 'kitchen cabinet', a throw blanket -> 'cozy sofa'), never the product name itself.
+Pick a board that fits the product. Products (asin | product | board):
+{lines}
+"""
 
 
-def _fallback(n: int, boards: list[str], avoid: set[str]) -> list[dict]:
+def _pick_products(products: list[dict], counts: dict[str, int], k: int) -> list[dict]:
+    """The k least-pinned products (random among ties), so every product gets pins."""
+    pool = products[:]
+    random.shuffle(pool)
+    pool.sort(key=lambda p: counts.get(p["asin"], 0))
+    return pool[:k]
+
+
+def _fallback(n: int, boards: list[str], avoid: set[str], products: list[dict] | None = None,
+              counts: dict[str, int] | None = None) -> list[dict]:
+    if products:
+        return _fallback_products(n, boards, avoid, products, dict(counts or {}))
     ideas = []
     tries = 0
     while len(ideas) < n and tries < 500:
@@ -117,28 +144,79 @@ def _fallback(n: int, boards: list[str], avoid: set[str]) -> list[dict]:
     return ideas
 
 
-def generate(cfg: dict, n: int, avoid_titles: list[str]) -> list[dict]:
+def _fallback_products(n: int, boards: list[str], avoid: set[str], products: list[dict],
+                       counts: dict[str, int]) -> list[dict]:
+    ideas = []
+    tries = 0
+    while len(ideas) < n and tries < 500:
+        tries += 1
+        prod = _pick_products(products, counts, 1)[0]
+        t = prod.get("short") or prod["name"]
+        head = random.choice(_PRODUCT_HEADLINES).format(t=t.title())
+        board = prod["board"] if prod["board"] in boards else random.choice(boards)
+        title = f"{head} | {board}"
+        if title in avoid:
+            continue
+        avoid.add(title)
+        counts[prod["asin"]] = counts.get(prod["asin"], 0) + 1
+        ideas.append({
+            "title": title[:100],
+            "overlay_text": head,
+            "subtitle": "Tap to See It",
+            "description": (f"This {t.lower()} is one of the most loved picks for a cozy, organized home - "
+                            f"thousands of great reviews, easy to use and it looks lovely. Save this pin "
+                            f"for later and tap to see it."),
+            "hashtags": [w.replace(" ", "") for w in (t.lower(), "homedecor", "homeinspo", "homefinds")],
+            "keywords": [t.lower(), f"{t.lower()} ideas", "home decor", "home finds"],
+            "board": board,
+            "product_search": t.lower(),
+            "image_query": prod.get("image_query") or t.lower(),
+            "alt_text": f"{t} inspiration",
+            "asin": prod["asin"],
+        })
+    return ideas
+
+
+def generate(cfg: dict, n: int, avoid_titles: list[str], asin_counts: dict[str, int] | None = None) -> list[dict]:
     boards = [b["name"] for b in cfg["boards"]]
+    products = load_products()
+    counts = dict(asin_counts or {})
+    by_asin = {p["asin"]: p for p in products}
     if not env("GEMINI_API_KEY"):
         print("  (no GEMINI_API_KEY - using free template ideas)")
-        return _fallback(n, boards, set(avoid_titles))
+        return _fallback(n, boards, set(avoid_titles), products, counts)
 
     ideas: list[dict] = []
     from datetime import date
+    rounds = 0
     while len(ideas) < n:
+        rounds += 1
+        if rounds > n // 5 + 6:  # AI keeps returning unusable ideas - finish with templates
+            ideas += _fallback(n - len(ideas), boards, set(avoid_titles), products, counts)
+            break
         batch = min(10, n - len(ideas))
+        offer = _pick_products(products, counts, batch + 5) if products else []
+        block = PRODUCTS_BLOCK.format(lines="\n".join(f"{p['asin']} | {p['name']} | {p['board']}" for p in offer))
         prompt = PROMPT.format(niche=cfg["niche"], audience=cfg["audience"], boards=boards, n=batch,
+                               products=block if offer else "",
+                               asin_field='\n "asin": "the asin of the ONE product this pin is about",' if offer else "",
                                month=date.today().strftime("%B"),
                                avoid="\n".join(avoid_titles[-150:] + [i["title"] for i in ideas]) or "(none)")
         try:
             got = _gemini(prompt, cfg.get("gemini_model", "gemini-flash-latest"))
         except Exception as e:  # never stop the whole run because AI failed
             print(f"  Gemini error ({e}); using template ideas for the rest")
-            ideas += _fallback(n - len(ideas), boards, set(avoid_titles))
+            ideas += _fallback(n - len(ideas), boards, set(avoid_titles), products, counts)
             break
         for idea in got:
             if idea.get("board") not in boards:
                 idea["board"] = random.choice(boards)
+            if products:
+                prod = by_asin.get(str(idea.get("asin", "")).strip())
+                if not prod:
+                    continue  # AI invented or skipped the product - drop this idea
+                idea["asin"] = prod["asin"]
+                counts[prod["asin"]] = counts.get(prod["asin"], 0) + 1
             if all(k in idea for k in ("title", "description", "product_search")):
                 idea.setdefault("overlay_text", idea["title"])
                 idea.setdefault("subtitle", "Shop the Look")

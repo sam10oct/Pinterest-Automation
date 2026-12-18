@@ -46,3 +46,12 @@ def load_config() -> dict:
     for d in (OUTPUT, IMAGES, DATA, ASSETS):
         d.mkdir(parents=True, exist_ok=True)
     return cfg
+
+
+def load_products() -> list[dict]:
+    """Real Amazon products (products.yaml) that pins link to directly. Empty list = search links."""
+    f = ROOT / "products.yaml"
+    if not f.exists():
+        return []
+    items = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("products") or []
+    return [i for i in items if i.get("asin") and i.get("name") and i.get("board")]

@@ -1,0 +1,94 @@
+# Real Amazon products that pins link to directly (amazon.com/dp/ASIN).
+# asin  = the code after /dp/ in the product link
+# name  = what the product is (the AI writes the pin about it)
+# short = 2-4 words used in template headlines
+# board = must match a board name in config.yaml
+products:
+  - asin: B07SRV3SN8
+    name: "Pipishell expandable bamboo silverware drawer organizer"
+    short: "Bamboo Drawer Organizer"
+    board: "Kitchen Organization"
+  - asin: B07R4H5J2C
+    name: "3-tier bamboo expandable spice rack organizer for kitchen cabinets"
+    short: "Bamboo Spice Rack"
+    board: "Kitchen Organization"
+  - asin: B08RSPW3B8
+    name: "clear stackable refrigerator organizer bins with handles"
+    short: "Clear Fridge Bins"
+    board: "Kitchen Organization"
+  - asin: B0CFQFMC4F
+    name: "REALINN 2-tier under sink organizer with sliding drawers"
+    short: "Under Sink Organizer"
+    board: "Bathroom Decor"
+  - asin: B0FD319QTV
+    name: "2-tier wooden bathroom counter organizer"
+    short: "Bathroom Counter Organizer"
+    board: "Bathroom Decor"
+  - asin: B0BLSCY6PR
+    name: "EUDELE adhesive stainless steel shower caddy, rustproof, no drilling"
+    short: "No-Drill Shower Caddy"
+    board: "Bathroom Decor"
+  - asin: B0FWXG4R7B
+    name: "adjustable space-saving over the toilet bathroom storage organizer"
+    short: "Over the Toilet Storage"
+    board: "Bathroom Decor"
+  - asin: B0DK1CD2NQ
+    name: "Aeckself farmhouse chenille decorative throw pillow covers"
+    short: "Chenille Pillow Covers"
+    board: "Bedroom Decor Ideas"
+  - asin: B0G4PGCSNT
+    name: "Fitfull touch-control dimmable nightstand bedside lamp"
+    short: "Dimmable Bedside Lamp"
+    board: "Bedroom Decor Ideas"
+  - asin: B01L8BZIMO
+    name: "Simple Opulence embroidered linen duvet cover set"
+    short: "Linen Duvet Cover"
+    board: "Bedroom Decor Ideas"
+  - asin: B07JGWSB8T
+    name: "Amazon Basics under bed fabric storage containers with handles"
+    short: "Under Bed Storage Bags"
+    board: "Small Space Hacks"
+  - asin: B0BR728TB6
+    name: "LAGRATY chunky chenille knit throw blanket, handmade"
+    short: "Chunky Knit Blanket"
+    board: "Living Room Ideas"
+  - asin: B0C77KDKZ5
+    name: "SIXDOVE woven storage baskets for shelves, set of baskets"
+    short: "Woven Storage Baskets"
+    board: "Living Room Ideas"
+  - asin: B08RSCRPVV
+    name: "realistic faux potted plants for farmhouse and bathroom decor"
+    short: "Faux Potted Plants"
+    board: "Living Room Ideas"
+  - asin: B0BQHV84H6
+    name: "BAYKA rustic wood floating wall shelves"
+    short: "Floating Wall Shelves"
+    board: "Living Room Ideas"
+  - asin: B0FLDL496M
+    name: "Criusia over the door hanging organizer with large pockets"
+    short: "Over the Door Organizer"
+    board: "Small Space Hacks"
+  - asin: B07TY1RFH5
+    name: "Amazon Basics 3-tier rolling utility cart"
+    short: "Rolling Utility Cart"
+    board: "Small Space Hacks"
+  - asin: B0BVG5LBNT
+    name: "foldable fabric storage cubes 11x11x11 organizer bins"
+    short: "Foldable Storage Cubes"
+    board: "Small Space Hacks"
+  - asin: B0HF8139SZ
+    name: "Qaimish dimmable candle warmer lamp"
+    short: "Candle Warmer Lamp"
+    board: "Cozy Home Aesthetic"
+  - asin: B07S3R6MKJ
+    name: "Ariceleo battery operated fairy string lights for decor"
+    short: "Fairy String Lights"
+    board: "Cozy Home Aesthetic"
+  - asin: B0CPS22JVK
+    name: "Bedsure soft sherpa fleece throw blanket for the couch"
+    short: "Sherpa Throw Blanket"
+    board: "Cozy Home Aesthetic"
+  - asin: B0C28BL4RK
+    name: "SALKING essential oil aromatherapy diffuser with wood look"
+    short: "Aroma Diffuser"
+    board: "Cozy Home Aesthetic"

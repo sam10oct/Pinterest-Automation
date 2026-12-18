@@ -30,19 +30,26 @@ def require_programs(cfg: dict) -> None:
                          "Add it to .env (and GitHub Secrets), or set amazon enabled: false.")
 
 
-def affiliate_link(cfg: dict, query: str, pin_id: str = "") -> str:
-    """Builds the affiliate link for a search query; pins are spread across enabled programs.
+def affiliate_link(cfg: dict, idea: dict, pin_id: str = "") -> str:
+    """Builds the affiliate link for a pin; pins are spread across enabled programs.
 
+    A pin about one product from products.yaml (idea["asin"]) links straight to that
+    product page; otherwise it links to a store search for idea["product_search"].
     pin_id makes every link unique: Pinterest rejects bulk-upload rows whose link
     was already used ("Duplicate Pin link"). Amazon ignores the extra parameter.
     """
     active = programs(cfg)
     if not active:
         return "(no affiliate program enabled yet)"
-    p = random.choice(active)
-    q = urllib.parse.quote_plus(query)
-    dest = p.get("search_url", "").format(query=q)
-    link = p["link"].format(query=q, url=urllib.parse.quote(dest, safe=""), tag=env("AMAZON_TAG"))
+    direct = [p for p in active if p.get("product_link")] if idea.get("asin") else []
+    if direct:
+        p = random.choice(direct)
+        link = p["product_link"].format(asin=idea["asin"], tag=env("AMAZON_TAG"))
+    else:
+        p = random.choice(active)
+        q = urllib.parse.quote_plus(idea["product_search"])
+        dest = p.get("search_url", "").format(query=q)
+        link = p["link"].format(query=q, url=urllib.parse.quote(dest, safe=""), tag=env("AMAZON_TAG"))
     if pin_id:
         link += ("&" if "?" in link else "?") + "pin=" + urllib.parse.quote(pin_id)
     return link
@@ -55,7 +62,7 @@ def pin_id_of(image_name: str) -> str:
 
 def build(cfg: dict, n: int, hist: list[dict]) -> list[tuple[dict, str]]:
     print(f"Generating {n} pin ideas...")
-    batch = ideas.generate(cfg, n, history.recent_titles(hist))
+    batch = ideas.generate(cfg, n, history.recent_titles(hist), history.asin_counts(hist))
     out = []
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     for i, idea in enumerate(batch, 1):
@@ -68,7 +75,7 @@ def build(cfg: dict, n: int, hist: list[dict]) -> list[tuple[dict, str]]:
 
 def cmd_test(cfg: dict) -> None:
     for idea, name in build(cfg, 3, history.load()):
-        print(f"\n{name}\n  board: {idea['board']}\n  link: {affiliate_link(cfg, idea['product_search'])}")
+        print(f"\n{name}\n  board: {idea['board']}\n  link: {affiliate_link(cfg, idea)}")
     print(f"\nOpen the folder {OUTPUT / 'images'} to see the pins.")
 
 
@@ -118,7 +125,7 @@ def cmd_csv(cfg: dict) -> None:
             "Pinterest board": idea["board"],
             "Thumbnail": "",
             "Description": pinterest.full_description(idea)[:500],
-            "Link": affiliate_link(cfg, idea["product_search"], pin_id_of(name)),
+            "Link": affiliate_link(cfg, idea, pin_id_of(name)),
             "Publish date": when.strftime("%Y-%m-%dT%H:%M:%S"),
             "Keywords": ", ".join(idea.get("keywords", [])[:10]),
         })
@@ -147,7 +154,7 @@ def cmd_post(cfg: dict, n: int) -> None:
     board_ids = client.ensure_boards(cfg["boards"])
     for idea, name in build(cfg, n, hist):
         pin_id = client.create_pin(board_ids[idea["board"]], idea,
-                                   affiliate_link(cfg, idea["product_search"], pin_id_of(name)),
+                                   affiliate_link(cfg, idea, pin_id_of(name)),
                                    images.IMAGES / name)
         print(f"  posted pin {pin_id}")
         history.add(hist, idea, name, pin_id=pin_id)

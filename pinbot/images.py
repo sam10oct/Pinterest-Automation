@@ -227,8 +227,11 @@ def make_pin(idea: dict, cfg: dict, filename: str) -> Path:
     w, h = style["width"], style["height"]
     accent = random.choice(style["accent_colors"])
 
-    photo = _photo(idea.get("image_query", idea["product_search"]), idea["product_search"], w, h,
-                   idea.get("board", ""))
+    query = idea.get("image_query", idea["product_search"])
+    # A pin about one exact product: stock sites never have that product, so look for a nice
+    # photo of the room/setting it belongs in instead of the product itself.
+    subject = query if idea.get("asin") else idea["product_search"]
+    photo = _photo(query, subject, w, h, idea.get("board", ""))
     canvas = _cover(photo, w, h) if photo else _gradient_bg(w, h, accent)
     draw = ImageDraw.Draw(canvas)
 

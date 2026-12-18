@@ -21,6 +21,7 @@ def add(items: list[dict], idea: dict, image: str, pin_id: str = "", publish_at:
     items.append({
         "title": idea["title"],
         "query": idea["product_search"],
+        "asin": idea.get("asin", ""),
         "board": idea["board"],
         "image": image,
         "pin_id": pin_id,
@@ -31,3 +32,12 @@ def add(items: list[dict], idea: dict, image: str, pin_id: str = "", publish_at:
 
 def recent_titles(items: list[dict], n: int = 150) -> list[str]:
     return [i["title"] for i in items[-n:]]
+
+
+def asin_counts(items: list[dict]) -> dict[str, int]:
+    """How many pins each product already got, so new pins spread over all products."""
+    counts: dict[str, int] = {}
+    for i in items:
+        if i.get("asin"):
+            counts[i["asin"]] = counts.get(i["asin"], 0) + 1
+    return counts
